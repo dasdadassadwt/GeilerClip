@@ -131,6 +131,21 @@ unsafe fn effect(h: HWND, o: Out) {
                 post(h, Msg::Done(r, j.to, share));
             });
         }
+        Out::Upload(p, name) => {
+            let stop = with(|w| { w.stop = Arc::new(AtomicBool::new(false)); w.stop.clone() }).unwrap_or_default();
+            let h = h.0 as isize;
+            std::thread::spawn(move || {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                let last = std::cell::Cell::new(Instant::now());
+                let r = crate::upload::run(&p, &name, &stop, &|s| post(h, Msg::Step(s.into())), &|x| if last.get().elapsed().as_millis() > 100 { last.set(Instant::now()); post(h, Msg::Progress(x)) });
+                post(h, Msg::Online(r, p));
+            });
+        }
+        Out::Link(on) => {
+            let stop = with(|w| { w.stop = Arc::new(AtomicBool::new(false)); w.stop.clone() }).unwrap_or_default();
+            let h = h.0 as isize;
+            std::thread::spawn(move || { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); post(h, Msg::Linked(if on { crate::upload::link(&stop).map(|_| true) } else { crate::upload::unlink().map(|_| false) })) });
+        }
         Out::Stop => { with(|w| w.stop.store(true, Relaxed)); }
         Out::Files(v) => if !put(h, CF_HDROP.0, &drop_list(&v)) { fail("The clipboard is in use. Try again") },
         Out::Text(s) => if !put(h, CF_UNICODETEXT.0, &s.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>()) { fail("The clipboard is in use. Try again") },
@@ -189,7 +204,7 @@ unsafe fn effect(h: HWND, o: Out) {
             let s = shot::screens().into_iter().enumerate().map(|(i, (n, r, main))| (n, format!("{}  {} x {}{}", i + 1, r.right - r.left, r.bottom - r.top, if main { ", main" } else { "" }))).collect();
             let (p, one) = (crate::audio::apps(), crate::audio::single());
             let (m, c) = (crate::audio::mics(), cs2().map(|d| d.join("gamestate_integration_geilerclip.cfg").exists()));
-            with(|w| { let a = &mut w.app; (a.screens, a.mics, a.cs2, a.apps, a.single) = (s, m, c, p, one); a.login = reg(RUN, "GeilerClip").is_some(); a.open_with = reg(KIND, "").is_some(); a.phrase = voice::Phrase::exists() });
+            with(|w| { let a = &mut w.app; (a.screens, a.mics, a.cs2, a.apps, a.single) = (s, m, c, p, one); a.login = reg(RUN, "GeilerClip").is_some(); a.open_with = reg(KIND, "").is_some(); a.phrase = voice::Phrase::exists(); a.linked = crate::upload::linked() });
         }
         Out::Pads(on) => if on { SetTimer(Some(h), PADS, 30, None); } else { let _ = KillTimer(Some(h), PADS); },
         Out::Save => {

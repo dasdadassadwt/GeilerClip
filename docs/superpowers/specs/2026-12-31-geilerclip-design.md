@@ -33,9 +33,9 @@ An always-on clipper for a gaming PC that is never noticed while running. Replay
 ## Rules
 - Tray, paused: under 10 MB active memory, about 0% CPU, tray in under 40 ms.
 - Buffering 1080p60: under 25 MB active memory without the buffer, under 0.3% CPU.
-- No network except a listener on 127.0.0.1 for CS2, only while that trigger is on.
+- No network except a listener on 127.0.0.1 for CS2, only while that trigger is on, and uploads to the user's own YouTube channel when asked to (added later).
 - Never read a game's memory or put anything into its process.
 - A recording survives a crash.
 
 ## Not included
-Crop, text and drawing in the editor; kills in games other than CS2; an encoder on the processor; uploads, accounts, telemetry.
+Crop, text and drawing in the editor; kills in games other than CS2; an encoder on the processor; telemetry.

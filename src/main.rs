@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
-mod app; mod audio; mod cs2; mod edit; mod engine; mod export; mod gfx; mod library; mod mp4; mod player; mod ring; mod settings; mod shot; mod video; mod view; mod voice; mod webp; mod win;
+mod app; mod audio; mod cs2; mod edit; mod engine; mod export; mod gfx; mod library; mod mp4; mod player; mod ring; mod settings; mod shot; mod upload; mod video; mod view; mod voice; mod webp; mod win;
 #[cfg(feature = "dev")]
 mod dev;
 fn main() {
@@ -27,6 +27,8 @@ fn main() {
         Some("--align") => dev::align(a[2].parse().unwrap(), &a[3]),
         #[cfg(feature = "dev")]
         Some("--apps") => dev::apps(),
+        #[cfg(feature = "dev")]
+        Some("--upload") => dev::upload(&a[2], a.len() > 3),
         #[cfg(feature = "dev")]
         Some("--shots") => dev::shots(),
         Some(f) if !f.starts_with("--") => if let Err(e) = win::run(Some(&std::path::absolute(f).unwrap_or(f.into()))) { engine::log(&format!("player: {e}")) },

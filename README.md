@@ -1,6 +1,6 @@
 # GeilerClip
 
-Keeps the last seconds of your screen in memory and saves them when you press a key. Also records, takes screenshots, plays videos and cuts them. One small exe for Windows 10 and 11, no installation, no account, and it never connects to the internet.
+Keeps the last seconds of your screen in memory and saves them when you press a key. Also records, takes screenshots, plays videos and cuts them. One small exe for Windows 10 and 11, no installation, no account. It only goes online when you upload a clip to your own YouTube channel.
 
 ## Use
 
@@ -21,6 +21,8 @@ All of them can be changed in the settings, and controller buttons can be added.
 
 **Sharing:** "Copy" puts the file on the clipboard, ready for Ctrl+V in Discord. "10 MB" and "25 MB" shrink it to fit first.
 
+**Uploading:** the cloud on a clip puts it on your YouTube channel as unlisted and copies the link. The first time, your browser asks you to sign in. The cloud of an uploaded clip copies its link again. Keep the window open until it is done. Everyone with the link can watch; delete videos in YouTube Studio.
+
 **By itself:** kills and deaths in Counter-Strike 2 (reported by the game itself), your own spoken phrase, sudden loudness and laughter can set markers or save clips. Everything is worked out on this PC.
 
 **App volumes:** the settings list every app that has sound. Each can be recorded from 0 to 200%, for example the game at 100% and Discord at 40%. What you hear stays the same, and changes count at once.
@@ -35,5 +37,7 @@ All of them can be changed in the settings, and controller buttons can be added.
 - Settings are in `%LOCALAPPDATA%\GeilerClip`. Problems are written to `log.txt` there.
 
 ## Build
+
+Uploading needs your own free keys: create a desktop client for the YouTube Data API v3 in the Google Cloud console and save its JSON file as `youtube.json` next to `Cargo.toml`. Without it everything else works.
 
 `cargo build --release` gives `target/release/geilerclip.exe`. Tests: `sh tools/build.sh test`. The other files in `tools` measure and drive a test copy; they need `GEILERCLIP_DATA` set to a folder of its own, so your real settings stay untouched.

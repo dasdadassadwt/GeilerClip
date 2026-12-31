@@ -1,2 +1,5 @@
 target/
 shots/
+# Keys of the app at Google. Every build of one's own needs its own.
+youtube.json
+__pycache__/

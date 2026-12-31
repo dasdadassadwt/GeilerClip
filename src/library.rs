@@ -6,7 +6,8 @@ use std::{collections::HashMap, path::{Path, PathBuf}, time::{Duration, SystemTi
 pub enum Kind { Clip, Recording, Edit, Audio, Shot, Video }
 impl Kind { pub fn label(self) -> &'static str { match self { Kind::Clip => "Clip", Kind::Recording => "Recording", Kind::Edit => "Edit", Kind::Audio => "Sound", Kind::Shot => "Screenshot", Kind::Video => "Video" } } }
 #[derive(Clone, Debug)]
-pub struct Item { pub path: PathBuf, pub name: String, pub kind: Kind, pub game: String, pub secs: f64, pub size: u64, pub time: SystemTime, pub fav: bool, pub tags: Vec<String>, pub marks: Vec<(u32, String)> }
+pub struct Item { pub path: PathBuf, pub name: String, pub kind: Kind, pub game: String, pub secs: f64, pub size: u64, pub time: SystemTime, pub fav: bool, pub tags: Vec<String>, /// Where it is online.
+    pub link: Option<String>, pub marks: Vec<(u32, String)> }
 
 pub fn folder(s: &Settings) -> PathBuf {
     // Parts of Windows refuse forward slashes.
@@ -57,8 +58,10 @@ pub fn item(path: &Path, notes: &Notes) -> Option<Item> {
     let kind = match meta.as_ref().map(|m| m.kind.as_str()) { _ if pic => Kind::Shot, Some("clip") => Kind::Clip, Some("recording") => Kind::Recording, Some("edit") => Kind::Edit, Some("audio") => Kind::Audio, _ => Kind::Video };
     // Screenshots carry the game in their name: "Game 2026-12-31 14-03-22".
     let game = meta.as_ref().map(|m| m.game.clone()).filter(|g| !g.is_empty()).or_else(|| pic.then(|| dated(&name).unwrap_or_default().to_string())).unwrap_or_default();
-    let (fav, tags) = notes.0.get(&key(path)).cloned().unwrap_or_default();
-    Some(Item { path: path.into(), name, kind, game, secs, size: m.len(), time: m.modified().unwrap_or(SystemTime::UNIX_EPOCH), fav, tags, marks: meta.map(|m| m.marks).unwrap_or_default() })
+    let (fav, mut tags) = notes.0.get(&key(path)).cloned().unwrap_or_default();
+    // The link is kept among the tags in the file, but isn't one.
+    let link = tags.iter().position(|t| t.starts_with(crate::upload::LINK)).map(|i| tags.remove(i));
+    Some(Item { path: path.into(), name, kind, game, secs, size: m.len(), time: m.modified().unwrap_or(SystemTime::UNIX_EPOCH), fav, tags, link, marks: meta.map(|m| m.marks).unwrap_or_default() })
 }
 /// What stands before the date in a name GeilerClip gave.
 fn dated(n: &str) -> Option<&str> {
@@ -101,13 +104,13 @@ pub fn rename(i: &Item, to: &str, notes: &mut Notes) -> Result<PathBuf, &'static
     if let Some(x) = notes.0.remove(&key(&i.path)) { notes.0.insert(key(&new), x); notes.save(); }
     Ok(new)
 }
-pub fn note(i: &Item, notes: &mut Notes) -> bool { notes.0.insert(key(&i.path), (i.fav, i.tags.clone())); notes.save() }
+pub fn note(i: &Item, notes: &mut Notes) -> bool { notes.0.insert(key(&i.path), (i.fav, i.tags.iter().chain(&i.link).cloned().collect())); notes.save() }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::mp4::tests::dir;
-    fn it(name: &str, kind: Kind, days: u64) -> Item { Item { path: name.into(), name: name.into(), kind, game: "Elden Ring".into(), secs: 1.0, size: 1, time: SystemTime::now() - Duration::from_secs(days * 86400), fav: false, tags: vec![], marks: vec![] } }
+    fn it(name: &str, kind: Kind, days: u64) -> Item { Item { path: name.into(), name: name.into(), kind, game: "Elden Ring".into(), secs: 1.0, size: 1, time: SystemTime::now() - Duration::from_secs(days * 86400), fav: false, tags: vec![], link: None, marks: vec![] } }
     #[test]
     fn cleaning_spares_what_matters() {
         let mut v = vec![it("old", Kind::Clip, 40), it("new", Kind::Clip, 2), it("rec", Kind::Recording, 400), it("edit", Kind::Edit, 400), it("shot", Kind::Shot, 400), it("foreign", Kind::Video, 400), it("fav", Kind::Clip, 400), it("tagged", Kind::Clip, 400)];

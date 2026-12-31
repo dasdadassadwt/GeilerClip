@@ -115,6 +115,8 @@ impl App {
             if let Some(i) = self.view.as_ref().and_then(|v| v.item.clone()) {
                 let r = rect(end, 8.0, 32.0, 32.0);
                 if r.r() < w - 150.0 { if self.hot(r) { c.round(r, 8.0, t.hover) } c.icon(if i.fav { '\u{E735}' } else { '\u{E734}' }, r, 13.0, if i.fav { t.accent } else { t.dim }); self.add(r, Act::Do(Cmd::Star)); self.tip(r, "Favourite  Ctrl+D") }
+                let r = rect(end + 34.0, 8.0, 32.0, 32.0);
+                if r.r() < w - 150.0 && online(&i) { if self.hot(r) { c.round(r, 8.0, t.hover) } c.icon('\u{E753}', r, 14.0, if i.link.is_some() { t.accent } else { t.dim }); self.add(r, Act::Do(Cmd::Cloud)); self.tip(r, if i.link.is_some() { "Copy the YouTube link" } else { "Upload to YouTube, unlisted, and copy the link" }) }
             }
         } else {
             c.icon('\u{E8B2}', rect(16.0, 0.0, 22.0, 48.0), 16.0, t.accent);
@@ -259,6 +261,12 @@ impl App {
             c.round(s, 8.0, 0xb8000000);
             c.icon(if it.fav { '\u{E735}' } else { '\u{E734}' }, s, 13.0, if it.fav || self.hot(s) { 0xffffc83d } else { 0xffffffff });
             self.add(s.clip(&area), Act::Star(i)); self.tip(s.clip(&area), "Favourite. Never cleaned up  Ctrl+D");
+        }
+        if (hot || it.link.is_some()) && online(it) {
+            let s = rect(p.r() - 71.0, p.y + 7.0, 30.0, 30.0);
+            c.round(s, 8.0, 0xb8000000);
+            c.icon('\u{E753}', s, 14.0, if it.link.is_some() || self.hot(s) { t.accent } else { 0xffffffff });
+            self.add(s.clip(&area), Act::Cloud(i)); self.tip(s.clip(&area), if it.link.is_some() { "Copy the YouTube link" } else { "Upload to YouTube, unlisted, and copy the link" });
         }
         let line = rect(q.x + 12.0, p.b() + 5.0, q.w - 24.0, 24.0);
         if let Some((_, e)) = self.rename.clone().filter(|r| r.0 == it.path) {
@@ -543,6 +551,14 @@ impl App {
         c.text(&f, rect(x + 192.0 + bw, y, w - 192.0 - bw, 34.0), 13.0, Font::Text, t.dim); y += 42.0;
         choice(self, c, &mut y, "Clean up clips", DAYS.iter().map(|d| (if *d == 0 { "Never".into() } else { format!("After {d} days") }, Act::Set(Opt::Days(*d)), s.days == *d)).collect());
         c.text("Old clips go to the Recycle Bin. Favourites, tagged clips, recordings, edits and screenshots always stay.", rect(x, y - 4.0, w, 20.0), 12.0, Font::Text, t.dim); y += 24.0;
+        if crate::upload::possible() {
+            head(c, &mut y, "YouTube");
+            c.text("Your channel", rect(x, y, 170.0, 34.0), 13.5, Font::Text, t.text);
+            let bw = self.button(c, t, x + 180.0, y + 1.0, 32.0, '\u{E753}', if self.linked { "Unlink" } else { "Link YouTube" }, Act::Do(Cmd::Link), false, true);
+            c.text(if self.linked { "Linked" } else { "Not linked" }, rect(x + 192.0 + bw, y, w - 192.0 - bw, 34.0), 13.0, Font::Text, t.dim); y += 40.0;
+            for l in wrap(c, "The cloud on a clip uploads it to your channel as unlisted: everyone with the link can watch it. GeilerClip only goes online when you upload, link or unlink. It never sees your password.", w, 12.0) { c.text(&l, rect(x, y, w, 20.0), 12.0, Font::Text, t.dim); y += 18.0 }
+            y += 8.0;
+        }
         head(c, &mut y, "Windows");
         flag(self, c, &mut y, "Start with Windows", "Only the small tray part, no window", Act::Do(Cmd::Login), self.login);
         flag(self, c, &mut y, "Offer \"Open with GeilerClip\"", "For videos and pictures in Explorer", Act::Do(Cmd::OpenWith), self.open_with);

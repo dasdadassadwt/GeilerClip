@@ -47,7 +47,7 @@ pub fn shots() {
     use std::{rc::Rc, time::SystemTime};
     let _ = std::fs::create_dir_all("shots");
     let games = ["Counter-Strike 2", "Elden Ring", "Fortnite", "Desktop"];
-    let all: Vec<Item> = (0..14u64).map(|i| { let g = games[(i * 7 % 4) as usize]; let k = match i { 2 => Kind::Recording, 4 => Kind::Edit, 6 => Kind::Shot, 9 => Kind::Audio, _ => Kind::Clip }; Item { path: format!("C:\\none\\{i}").into(), name: match i { 0 => "Ace on Mirage".into(), 4 => "Malenia, first try (edit)".into(), _ => format!("{g} 2026-12-{:02} 21-{:02}-11", 31 - i, i * 4) }, kind: k, game: g.into(), secs: if k == Kind::Shot { 0.0 } else { 22.0 + i as f64 * 41.0 }, size: (i + 3) * 9_300_000, time: SystemTime::now() - Duration::from_secs(i * 40000), fav: i % 5 == 0, tags: if i == 0 { vec!["ace".into(), "with friends".into()] } else { vec![] }, marks: if i == 0 { vec![(3000, "kill".into()), (5200, "kill".into()), (9000, "kill".into()), (15000, "death".into())] } else { vec![] } } }).collect();
+    let all: Vec<Item> = (0..14u64).map(|i| { let g = games[(i * 7 % 4) as usize]; let k = match i { 2 => Kind::Recording, 4 => Kind::Edit, 6 => Kind::Shot, 9 => Kind::Audio, _ => Kind::Clip }; Item { path: format!("C:\\none\\{i}").into(), name: match i { 0 => "Ace on Mirage".into(), 4 => "Malenia, first try (edit)".into(), _ => format!("{g} 2026-12-{:02} 21-{:02}-11", 31 - i, i * 4) }, kind: k, game: g.into(), secs: if k == Kind::Shot { 0.0 } else { 22.0 + i as f64 * 41.0 }, size: (i + 3) * 9_300_000, time: SystemTime::now() - Duration::from_secs(i * 40000), fav: i % 5 == 0, tags: if i == 0 { vec!["ace".into(), "with friends".into()] } else { vec![] }, link: None, marks: if i == 0 { vec![(3000, "kill".into()), (5200, "kill".into()), (9000, "kill".into()), (15000, "death".into())] } else { vec![] } } }).collect();
     let mut a = App::new(Settings::default());
     a.msg(Msg::Items(all, Notes::default()));
     a.live = Live { run: true, state: ON, held: 30000, rec: 0, keys: 0 };
@@ -147,3 +147,9 @@ pub fn align(pid: u32, to: &str) {
 }
 /// The programs the settings would list.
 pub fn apps() { unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED); } let t = std::time::Instant::now(); let v = crate::audio::apps(); log(&format!("single {}, {v:?} after {:?}", crate::audio::single(), t.elapsed())) }
+/// Uploads one file and says what came of it. With GEILERCLIP_FAKE set to a port it talks to tools/youtube.py instead of Google.
+pub fn upload(p: &str, cancel: bool) {
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let r = crate::upload::run(std::path::Path::new(p), "Test <1> \"ä\"", &stop, &|s| log(&format!("step: {s}")), &|x| if cancel && x > 0.3 { stop.store(true, std::sync::atomic::Ordering::Relaxed) });
+    log(&format!("upload: {r:?}"));
+}

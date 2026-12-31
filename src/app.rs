@@ -15,13 +15,15 @@ pub enum Opt { Theme(usize), Accent(usize), Zoom(i32), Display(String), Height(u
 #[derive(Clone, PartialEq, Debug)]
 pub enum Cmd { Open, Rename, Star, Tags, Copy, Shrink(u32), Show, Delete, Recycle,
     Play, Step(bool), Jump(f64), Rate(i32), Start, End, Split, Drop, Undo, Save, Exact, Pc, Mic, Track, Mute, Full, Back, Next(i32),
-    Clip, Record, Shot, Buffer, Folder, Login, OpenWith, Cs2, Learn, Take, NoKey(usize), NoPad(usize), CancelJob }
+    Clip, Record, Shot, Buffer, Folder, Login, OpenWith, Cs2, Learn, Take, NoKey(usize), NoPad(usize), CancelJob, /// Uploads, or gives the link if there is one.
+    Cloud, Upload, Link }
 #[derive(Clone, PartialEq, Debug)]
-pub enum Act { None, Min, Max, Close, Show(Filter), More(bool), Settings, Search, ClearSearch, Field, Item(usize), Star(usize), Do(Cmd), Pick(usize), Ok, Cancel, Bar, Set(Opt), Key(usize), Pad(usize), Seek, Start, End, Volume, App(usize) }
+pub enum Act { None, Min, Max, Close, Show(Filter), More(bool), Settings, Search, ClearSearch, Field, Item(usize), Star(usize), Cloud(usize), Do(Cmd), Pick(usize), Ok, Cancel, Bar, Set(Opt), Key(usize), Pad(usize), Seek, Start, End, Volume, App(usize) }
 /// What the window has to do for the app.
 #[derive(Debug)]
-pub enum Out { Min, Max, Close, Engine(usize), Scan, Open(PathBuf), Shut, Play(bool), Seek(f64, bool), Step(bool), Rate(f64), Volume(f64), Listen(Option<usize>), Job(Job, bool), Stop, Files(Vec<PathBuf>), Text(String), Reveal(PathBuf), Recycle(Vec<PathBuf>), Folder, Login(bool), OpenWith(bool), Cs2, Take, Full(bool), Devices, Pads(bool), Save }
-pub enum Msg { Items(Vec<Item>, Notes), Thumb(PathBuf, i32, Option<Image>), Progress(f32), Done(Result<(), String>, PathBuf, bool), Take(Option<Vec<Frame>>), Say(String) }
+pub enum Out { Min, Max, Close, Engine(usize), Scan, Open(PathBuf), Shut, Play(bool), Seek(f64, bool), Step(bool), Rate(f64), Volume(f64), Listen(Option<usize>), Job(Job, bool), Upload(PathBuf, String), Link(bool), Stop, Files(Vec<PathBuf>), Text(String), Reveal(PathBuf), Recycle(Vec<PathBuf>), Folder, Login(bool), OpenWith(bool), Cs2, Take, Full(bool), Devices, Pads(bool), Save }
+pub enum Msg { Items(Vec<Item>, Notes), Thumb(PathBuf, i32, Option<Image>), Progress(f32), Done(Result<(), String>, PathBuf, bool), Take(Option<Vec<Frame>>), Say(String), /// What the running job does now.
+    Step(String), Linked(Result<bool, String>), Online(Result<(String, bool), String>, PathBuf) }
 
 pub struct Entry { pub label: String, pub act: Act, pub on: bool, pub check: Option<bool> }
 pub struct Menu { pub x: f32, pub y: f32, pub items: Vec<Entry>, pub at: Option<usize> }
@@ -45,6 +47,8 @@ pub fn kept(v: &[Piece]) -> Vec<(f64, f64)> { let mut o: Vec<(f64, f64)> = vec![
 /// The open file.
 pub struct View { pub path: PathBuf, pub item: Option<Item>, pub picture: Option<Rc<Image>>, pub secs: f64, pub at: f64, pub playing: bool, pub rate: usize, pub size: (u32, u32), pub names: Vec<String>, pub tracks: usize, pub track: usize, pub pc: bool, pub mic: bool, pub pieces: Vec<Piece>, pub undo: Vec<Vec<Piece>>, pub exact: Option<bool>, pub error: Option<String>, /// Its last picture before a new position was asked for is still showing.
     pub ready: bool }
+/// Can this be uploaded? YouTube takes nothing without a picture.
+pub fn online(i: &Item) -> bool { crate::upload::possible() && !matches!(i.kind, Kind::Shot | Kind::Audio) && !library::sound(&i.path) }
 pub const RATES: [f64; 8] = [0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0];
 impl View {
     pub fn edited(&self) -> bool { self.secs > 0.0 && kept(&self.pieces) != [(0.0, self.secs)] }
@@ -64,14 +68,14 @@ pub struct App {
     pub view: Option<View>, pub alone: bool, pub full: bool, pub live: Live, pub thumbs: HashMap<PathBuf, Option<Rc<Image>>>, pub want: Vec<(PathBuf, i32, i32)>, pub thumb_w: i32,
     pub screens: Vec<(String, String)>, pub mics: Vec<(String, String)>, /// Programs with sound: file name, name.
     pub apps: Vec<(String, String)>, /// Can this Windows tell programs apart?
-    pub single: bool, pub bars: Vec<Rect>, pub login: bool, pub open_with: bool, pub cs2: Option<bool>, pub phrase: bool, /// Waiting for a new key or button for this deed.
+    pub single: bool, pub bars: Vec<Rect>, pub login: bool, pub open_with: bool, pub cs2: Option<bool>, pub phrase: bool, pub linked: bool, /// Waiting for a new key or button for this deed.
     pub bind: Option<(usize, bool)>, pub pad: u16,
     pub hits: Vec<(Rect, Act)>, pub tips: Vec<(Rect, String)>, pub mouse: (f32, f32), pub hover_since: Instant, pub grab: Grab, pub active: bool, pub maximised: bool, pub scroll: f32, pub total: f32, pub area: Rect, pub across: usize, pub row_h: f32, pub time: Rect, pub vol: Rect, pub video: Option<Rect>,
     pub caret: Option<(f32, bool)>, pub put: Option<(usize, usize)>, before: Vec<Piece>, seen: Instant, muted: bool,
 }
 impl App {
     pub fn new(set: Settings) -> App {
-        App { set, out: vec![], page: Page::Library, filter: Filter::All, q: Edit::default(), focus: Focus::List, all: vec![], notes: Notes::default(), rows: vec![], sel: vec![], last: None, loaded: false, rename: None, menu: None, dialog: None, toast: None, job: None, view: None, alone: false, full: false, live: Live::default(), thumbs: HashMap::new(), want: vec![], thumb_w: 0, screens: vec![], mics: vec![], apps: vec![], single: true, bars: vec![], login: false, open_with: false, cs2: None, phrase: false, bind: None, pad: 0,
+        App { set, out: vec![], page: Page::Library, filter: Filter::All, q: Edit::default(), focus: Focus::List, all: vec![], notes: Notes::default(), rows: vec![], sel: vec![], last: None, loaded: false, rename: None, menu: None, dialog: None, toast: None, job: None, view: None, alone: false, full: false, live: Live::default(), thumbs: HashMap::new(), want: vec![], thumb_w: 0, screens: vec![], mics: vec![], apps: vec![], single: true, bars: vec![], login: false, open_with: false, cs2: None, phrase: false, linked: false, bind: None, pad: 0,
             hits: vec![], tips: vec![], mouse: (-1.0, -1.0), hover_since: Instant::now(), grab: Grab::None, active: true, maximised: false, scroll: 0.0, total: 0.0, area: rect(0.0, 0.0, 0.0, 0.0), across: 1, row_h: 200.0, time: rect(0.0, 0.0, 1.0, 1.0), vol: rect(0.0, 0.0, 1.0, 1.0), video: None, caret: None, put: None, before: vec![], seen: Instant::now(), muted: false }
     }
     pub fn say(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())) }
@@ -96,6 +100,19 @@ impl App {
             Msg::Progress(p) => if let Some(j) = &mut self.job { j.1 = p },
             Msg::Done(r, to, share) => { self.job = None; match r { Ok(()) if share => { self.out.push(Out::Files(vec![to])); self.say("Copied. Paste it anywhere with Ctrl+V") } Ok(()) => { self.say(format!("Saved as {}", to.file_stem().unwrap_or_default().to_string_lossy())); self.out.push(Out::Scan) } Err(e) => self.say(e) } }
             Msg::Say(s) => self.say(s),
+            Msg::Step(s) => if let Some(j) = &mut self.job { j.0 = s },
+            Msg::Linked(r) => { self.job = None; self.linked = crate::upload::linked(); match r { Ok(on) => self.say(if on { "Linked. The cloud on a clip uploads it" } else { "Unlinked" }), Err(e) => self.say(e) } }
+            Msg::Online(r, p) => {
+                self.job = None; self.linked = crate::upload::linked();
+                match r {
+                    Ok((l, open)) => {
+                        if let Some(mut i) = self.all.iter().find(|i| i.path == p).cloned().or_else(|| self.view.as_ref().and_then(|v| v.item.clone()).filter(|i| i.path == p)) { i.link = Some(l.clone()); self.note(&i) }
+                        self.say(if open { format!("Link copied: {l}") } else { format!("Uploaded, but YouTube made it private. Change that in YouTube Studio: {l}") });
+                        self.out.push(Out::Text(l));
+                    }
+                    Err(e) => self.say(e),
+                }
+            }
             Msg::Take(t) => {
                 let Some(Dialog::Learn { takes, busy, note }) = &mut self.dialog else { return };
                 *busy = false;
@@ -174,6 +191,16 @@ impl App {
         self.out.push(Out::Job(j, max.is_some()));
     }
 
+    /// `again`: also when it is online already.
+    fn upload(&mut self, i: Option<Item>, again: bool) {
+        let Some(i) = i else { return };
+        if let (Some(l), false) = (&i.link, again) { let l = l.clone(); self.say(format!("Link copied: {l}")); return self.out.push(Out::Text(l)) }
+        if self.job.is_some() { return self.say("One at a time. The last one isn't finished") }
+        if self.page == Page::Player && self.view.as_ref().is_some_and(|v| v.edited()) { return self.say("Save your cut first, then upload the new file") }
+        self.job = Some(("Connecting to YouTube".into(), 0.0));
+        self.out.push(Out::Upload(i.path, i.name));
+    }
+
     // ---- library ----
 
     pub fn targets(&self) -> Vec<Item> {
@@ -198,6 +225,7 @@ impl App {
         let e = |label: &str, cmd: Cmd, on: bool| Entry { label: label.into(), act: Act::Do(cmd), on, check: None };
         let mut v = vec![e("Open", Cmd::Open, one), e(if one { "Copy file" } else { "Copy files" }, Cmd::Copy, true)];
         if vid { v.extend([e("Copy, at most 10 MB", Cmd::Shrink(10), one), e("Copy, at most 25 MB", Cmd::Shrink(25), one)]) }
+        if online(f) { if f.link.is_some() { v.push(e("Copy YouTube link", Cmd::Cloud, one)) } v.push(e(if f.link.is_some() { "Upload to YouTube again" } else { "Upload to YouTube" }, Cmd::Upload, one)) }
         v.extend([e(if f.fav { "Not a favourite any more" } else { "Favourite" }, Cmd::Star, true), e("Tags...", Cmd::Tags, true), e("Rename", Cmd::Rename, one), e("Show in folder", Cmd::Show, one), e("Delete", Cmd::Delete, true)]);
         self.menu = Some(Menu { x, y, items: v, at: None });
     }
@@ -254,6 +282,8 @@ impl App {
             Cmd::Learn => self.dialog = Some(Dialog::Learn { takes: vec![], busy: false, note: String::new() }),
             Cmd::Take => if let Some(Dialog::Learn { busy, .. }) = &mut self.dialog { if !*busy { *busy = true; self.out.push(Out::Take) } },
             Cmd::NoKey(i) => { self.set.keys[i] = None; self.out.push(Out::Save) } Cmd::NoPad(i) => { self.set.pads[i] = 0; self.out.push(Out::Save) }
+            Cmd::Cloud | Cmd::Upload => self.upload(t.into_iter().next().filter(online), c == Cmd::Upload),
+            Cmd::Link => if self.job.is_none() { self.job = Some((if self.linked { "Unlinking" } else { "Sign in with your browser" }.into(), 0.0)); self.out.push(Out::Link(!self.linked)) } else { self.say("One at a time. The last one isn't finished") },
             Cmd::CancelJob => self.out.push(Out::Stop),
         }
     }
@@ -282,6 +312,7 @@ impl App {
             Act::Settings => { self.finish_rename(); if self.page == Page::Player { self.close_view() } self.page = Page::Settings; self.scroll = 0.0; self.out.push(Out::Devices) }
             Act::Search => { if self.page != Page::Library { let f = self.filter.clone(); self.go(f) } self.focus = Focus::Search }
             Act::ClearSearch => { self.q = Edit::default(); self.build() }
+            Act::Cloud(i) => { let x = self.rows.get(i).map(|r| self.all[*r].clone()); self.upload(x, false) }
             Act::Star(i) => if let Some(mut x) = self.rows.get(i).map(|r| self.all[*r].clone()) { x.fav = !x.fav; self.note(&x); if self.filter == Filter::Fav { self.build() } },
             Act::Do(c) => self.cmd(c), Act::Set(o) => self.option(o),
             Act::Pick(i) => if let Some(m) = self.menu.take() { if let Some(e) = m.items.into_iter().nth(i).filter(|e| e.on) { self.act(e.act) } },
@@ -456,7 +487,7 @@ mod tests {
     use std::time::SystemTime;
     fn app() -> App {
         let mut a = App::new(Settings::default());
-        let it = |n: &str, k: Kind, g: &str| Item { path: format!("C:\\none\\{n}.mp4").into(), name: n.into(), kind: k, game: g.into(), secs: 10.0, size: 1 << 20, time: SystemTime::now(), fav: false, tags: vec![], marks: vec![] };
+        let it = |n: &str, k: Kind, g: &str| Item { path: format!("C:\\none\\{n}.mp4").into(), name: n.into(), kind: k, game: g.into(), secs: 10.0, size: 1 << 20, time: SystemTime::now(), fav: false, tags: vec![], link: None, marks: vec![] };
         a.msg(Msg::Items(vec![it("a", Kind::Clip, "CS"), it("b", Kind::Recording, "CS"), it("c", Kind::Shot, "Elden Ring")], Notes::default()));
         a
     }
@@ -485,6 +516,18 @@ mod tests {
         a.job = None; a.cmd(Cmd::Undo); a.cmd(Cmd::Undo); a.cmd(Cmd::Undo); assert!(!a.view.as_ref().unwrap().edited());
         // Nothing may be cut away completely.
         a.view.as_mut().unwrap().at = 5.0; a.cmd(Cmd::Drop); assert!(!a.view.as_ref().unwrap().edited());
+    }
+    #[test]
+    fn uploads_once() {
+        let mut a = app();
+        let i = a.all[0].clone();
+        a.upload(Some(i.clone()), false); assert!(matches!(&a.out[..], [Out::Upload(p, _)] if *p == i.path)); assert!(a.job.is_some());
+        a.out.clear(); a.upload(Some(i.clone()), false); assert!(a.out.is_empty());
+        a.msg(Msg::Step("x".into())); a.msg(Msg::Online(Err("no".into()), i.path.clone())); assert!(a.job.is_none() && a.all[0].link.is_none());
+        // Once it is online, the cloud gives the link and uploads nothing.
+        let on = Item { link: Some("https://youtu.be/1".into()), ..i };
+        a.upload(Some(on.clone()), false); assert!(matches!(&a.out[..], [Out::Text(l)] if l.ends_with("/1")));
+        a.out.clear(); a.upload(Some(on), true); assert!(matches!(a.out[..], [Out::Upload(..)]));
     }
     #[test]
     fn app_volumes() {

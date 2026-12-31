@@ -21,6 +21,12 @@ fn block(key: &str, value: &[u8], text: bool, kids: &[Vec<u8>]) -> Vec<u8> {
 fn main() {
     println!("cargo:rerun-if-changed=res");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=youtube.json");
+    // Without the file the app builds as well, just without uploading.
+    let keys = fs::read_to_string("youtube.json").unwrap_or_default();
+    let get = |n: &str| keys.split_once(&format!("\"{n}\":\"")).and_then(|x| x.1.split('"').next()).unwrap_or_default().to_string();
+    println!("cargo:rustc-env=YOUTUBE_ID={}", get("client_id"));
+    println!("cargo:rustc-env=YOUTUBE_KEY={}", get("client_secret"));
     let mut out = Vec::new();
     entry(&mut out, 0, 0, &[]);
     out[8..16].copy_from_slice(&[0xff, 0xff, 0, 0, 0xff, 0xff, 0, 0]);
